@@ -12,7 +12,6 @@ use tracing::{debug, error, info};
 
 use crate::core::{Job, JobState};
 use crate::error::{QmlError, Result};
-use crate::storage::prelude::*;
 use crate::storage::{Storage, StorageError};
 
 /// Maximum number of due jobs to drain per scheduler tick. Bounds the amount
@@ -171,7 +170,7 @@ impl JobScheduler {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage::{MemoryStorage, MonitoringApi};
+    use crate::storage::{JobStore, MemoryStorage, MonitoringApi};
 
     #[tokio::test]
     async fn test_schedule_job() {

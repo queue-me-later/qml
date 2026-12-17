@@ -756,7 +756,7 @@ impl MonitoringApi for RedisStorage {
         }
 
         // Sort by creation time (newest first)
-        jobs.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        jobs.sort_by_key(|job| std::cmp::Reverse(job.created_at));
 
         // Apply offset and limit
         let start = offset.unwrap_or(0);

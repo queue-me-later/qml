@@ -462,8 +462,9 @@ mod tests {
     #[cfg(feature = "redis")]
     fn test_redis_config_default() {
         let config = RedisConfig::default();
-        // Should use default fallback when REDIS_URL is not set
-        assert_eq!(config.url, "redis://localhost:6379");
+        let expected_url =
+            std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://localhost:6379".into());
+        assert_eq!(config.url, expected_url);
         assert_eq!(config.pool_size, 10);
         assert_eq!(config.key_prefix, "qml");
         assert!(!config.tls);

@@ -221,11 +221,16 @@ fn test_job_state_serialization() {
 
 #[test]
 fn test_job_state_equality() {
-    let state1 = JobState::enqueued("test");
-    let state2 = JobState::enqueued("test");
-    let state3 = JobState::enqueued("different");
+    let timestamp = chrono::DateTime::<Utc>::UNIX_EPOCH;
+    let enqueued = |enqueued_at, queue: &str| JobState::Enqueued {
+        enqueued_at,
+        queue: queue.into(),
+    };
+    let state1 = enqueued(timestamp, "test");
+    let state2 = enqueued(timestamp + Duration::seconds(1), "test");
+    let state3 = enqueued(timestamp, "different");
 
-    // Note: These won't be equal due to different timestamps
+    assert_eq!(state1, enqueued(timestamp, "test"));
     assert_ne!(state1, state2);
     assert_ne!(state1, state3);
     assert_ne!(state2, state3);

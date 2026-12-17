@@ -24,7 +24,6 @@ use super::{
 use crate::core::{RecurringJob, ServerInfo};
 use crate::error::{QmlError, Result};
 use crate::storage::Storage;
-use crate::storage::prelude::*;
 
 /// Configuration for the background job server
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -714,7 +713,7 @@ impl BackgroundJobServer {
 mod tests {
     use super::*;
     use crate::processing::{Worker, WorkerContext, WorkerResult};
-    use crate::storage::{MemoryStorage, MonitoringApi};
+    use crate::storage::{JobStore, MemoryStorage, MonitoringApi};
     use async_trait::async_trait;
     use std::sync::atomic::{AtomicUsize, Ordering};
 

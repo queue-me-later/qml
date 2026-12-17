@@ -177,7 +177,7 @@ impl MonitoringApi for MemoryStorage {
         };
 
         // Sort by creation time (newest first)
-        filtered_jobs.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        filtered_jobs.sort_by_key(|job| std::cmp::Reverse(job.created_at));
 
         // Apply offset and limit
         let start = offset.unwrap_or(0);
@@ -543,7 +543,7 @@ impl RecurringStore for MemoryStorage {
             .filter(|r| r.enabled && r.next_run_at <= now)
             .cloned()
             .collect();
-        due.sort_by(|a, b| a.next_run_at.cmp(&b.next_run_at));
+        due.sort_by_key(|job| job.next_run_at);
         due.truncate(limit);
 
         // Park `next_run_at` far in the future so the same row isn't

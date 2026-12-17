@@ -2,7 +2,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json;
-use sqlx::{PgPool, Row};
+use sqlx::{AssertSqlSafe, PgPool, Row};
 use std::collections::HashMap;
 use std::str::FromStr;
 use uuid::Uuid;
@@ -17,6 +17,10 @@ use crate::core::{Job, JobState, JobStateKind, RecurringJob, ServerInfo};
 /// this and can be overridden, but the recurring-jobs table is not
 /// configurable and always lives alongside it.
 const JOBS_TABLE_NAME: &str = "qml_jobs";
+
+fn quote_identifier(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
+}
 
 /// Tables the current release expects under the configured schema.
 ///
@@ -105,12 +109,11 @@ impl PostgresStorage {
         }
         // Also verify the user-configured jobs table (which may differ from
         // the default "qml_jobs" when with_table_name is used).
-        if self.config.table_name != JOBS_TABLE_NAME
-            && !self.table_exists(&self.config.table_name).await?
-        {
-            return Ok(false);
+        if self.config.table_name == JOBS_TABLE_NAME {
+            Ok(true)
+        } else {
+            self.table_exists(&self.config.table_name).await
         }
-        Ok(true)
     }
 
     /// Check whether the configured schema itself exists.
@@ -262,7 +265,7 @@ impl PostgresStorage {
             where_filter = where_filter,
         );
 
-        let bound = bind(sqlx::query(&query));
+        let bound = bind(sqlx::query(AssertSqlSafe(query.as_str())));
         let result =
             bound
                 .execute(&self.pool)
@@ -573,27 +576,35 @@ impl PostgresStorage {
         }
     }
 
+    fn qualified_table_name(&self, table: &str) -> String {
+        format!(
+            "{}.{}",
+            quote_identifier(&self.config.schema_name),
+            quote_identifier(table)
+        )
+    }
+
     /// Build the full table name with schema
     fn table_name(&self) -> String {
-        self.config.full_table_name()
+        self.qualified_table_name(&self.config.table_name)
     }
 
     /// Fully-qualified name of the recurring-jobs table. Hard-coded to
     /// `qml_recurring_jobs` under the configured schema — there's no
     /// config knob for it yet because there's only one copy per install.
     fn recurring_table_name(&self) -> String {
-        format!("{}.qml_recurring_jobs", self.config.schema_name)
+        self.qualified_table_name("qml_recurring_jobs")
     }
 
     /// Fully-qualified name of the server-registry table used by the
     /// heartbeat/dead-server machinery (D1).
     fn servers_table_name(&self) -> String {
-        format!("{}.qml_servers", self.config.schema_name)
+        self.qualified_table_name("qml_servers")
     }
 
     /// Fully-qualified name of the generic distributed-lock table (D2).
     fn locks_table_name(&self) -> String {
-        format!("{}.qml_locks", self.config.schema_name)
+        self.qualified_table_name("qml_locks")
     }
 
     /// Materialize a row from `qml_servers` into a [`ServerInfo`].
@@ -671,7 +682,7 @@ impl MonitoringApi for PostgresStorage {
         let row = self
             .handle_schema_error(
                 || async {
-                    sqlx::query(&query)
+                    sqlx::query(AssertSqlSafe(query.as_str()))
                         .bind(job_uuid)
                         .fetch_optional(&self.pool)
                         .await
@@ -715,7 +726,7 @@ impl MonitoringApi for PostgresStorage {
             self.table_name()
         );
 
-        let result = sqlx::query(&query)
+        let result = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(job_id)
             .bind(&job.method)
             .bind(arguments)
@@ -793,7 +804,7 @@ impl MonitoringApi for PostgresStorage {
             self.table_name()
         );
 
-        let result = sqlx::query(&query)
+        let result = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(job_id)
             .bind(expected_state_name)
             .bind(&job.method)
@@ -821,7 +832,7 @@ impl MonitoringApi for PostgresStorage {
 
         // Distinguish missing from state-mismatch.
         let exists_query = format!("SELECT 1 FROM {} WHERE id = $1", self.table_name());
-        let row_exists: Option<i32> = sqlx::query_scalar(&exists_query)
+        let row_exists: Option<i32> = sqlx::query_scalar(AssertSqlSafe(exists_query))
             .bind(job_id)
             .fetch_optional(&self.pool)
             .await
@@ -843,7 +854,7 @@ impl MonitoringApi for PostgresStorage {
 
         let query = format!("DELETE FROM {} WHERE id = $1", self.table_name());
 
-        let result = sqlx::query(&query)
+        let result = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(job_uuid)
             .execute(&self.pool)
             .await
@@ -889,7 +900,7 @@ impl MonitoringApi for PostgresStorage {
             query.push_str(&format!(" OFFSET ${}", param_count));
         }
 
-        let mut sqlx_query = sqlx::query(&query);
+        let mut sqlx_query = sqlx::query(AssertSqlSafe(query.as_str()));
 
         if let Some(kind) = state_filter {
             sqlx_query = sqlx_query.bind(Self::job_state_kind_to_name(kind));
@@ -926,7 +937,7 @@ impl MonitoringApi for PostgresStorage {
             self.table_name()
         );
 
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(AssertSqlSafe(query.as_str()))
             .fetch_all(&self.pool)
             .await
             .map_err(|e| StorageError::OperationFailed {
@@ -1002,7 +1013,7 @@ impl JobStore for PostgresStorage {
         // Use handle_schema_error to wrap the database operation
         self.handle_schema_error(
             || async {
-                sqlx::query(&query)
+                sqlx::query(AssertSqlSafe(query.as_str()))
                     .bind(job_id)
                     .bind(&job.method)
                     .bind(&arguments)
@@ -1048,7 +1059,7 @@ impl JobStore for PostgresStorage {
             query.push_str(&format!(" LIMIT {}", limit));
         }
 
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(AssertSqlSafe(query.as_str()))
             .fetch_all(&self.pool)
             .await
             .map_err(|e| StorageError::OperationFailed {
@@ -1085,7 +1096,7 @@ impl JobStore for PostgresStorage {
             self.table_name()
         );
 
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(now)
             .bind(limit as i64)
             .fetch_all(&self.pool)
@@ -1120,7 +1131,7 @@ impl JobStore for PostgresStorage {
             self.table_name()
         );
 
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(now)
             .bind(limit as i64)
             .fetch_all(&self.pool)
@@ -1175,7 +1186,7 @@ impl JobStore for PostgresStorage {
             table = self.table_name()
         );
 
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(now)
             .bind(limit as i64)
             .fetch_all(&self.pool)
@@ -1225,7 +1236,7 @@ impl JobStore for PostgresStorage {
             table = self.table_name()
         );
 
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(now)
             .bind(limit as i64)
             .fetch_all(&self.pool)
@@ -1247,7 +1258,7 @@ impl JobStore for PostgresStorage {
             "DELETE FROM {} WHERE expires_at IS NOT NULL AND expires_at < $1",
             self.table_name()
         );
-        let result = sqlx::query(&query)
+        let result = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(now)
             .execute(&self.pool)
             .await
@@ -1327,7 +1338,7 @@ impl JobLocker for PostgresStorage {
             queue_filter = queue_filter,
         );
 
-        let mut sqlx_query = sqlx::query(&query)
+        let mut sqlx_query = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(&new_state_name)
             .bind(&new_state_data);
         if let Some(qs) = queues {
@@ -1439,7 +1450,7 @@ impl RecurringStore for PostgresStorage {
                 enabled = EXCLUDED.enabled
             "#
         );
-        sqlx::query(&query)
+        sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(&job.id)
             .bind(&job.cron)
             .bind(&job.method)
@@ -1461,7 +1472,7 @@ impl RecurringStore for PostgresStorage {
 
     async fn remove_recurring_job(&self, id: &str) -> Result<bool, StorageError> {
         let query = format!("DELETE FROM {} WHERE id = $1", self.recurring_table_name());
-        let result = sqlx::query(&query)
+        let result = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(id)
             .execute(&self.pool)
             .await
@@ -1482,7 +1493,7 @@ impl RecurringStore for PostgresStorage {
             "#,
             self.recurring_table_name()
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(AssertSqlSafe(query.as_str()))
             .fetch_all(&self.pool)
             .await
             .map_err(|e| StorageError::OperationFailed {
@@ -1517,7 +1528,7 @@ impl RecurringStore for PostgresStorage {
                       last_run_at, created_at, updated_at, enabled
             "#
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(now)
             .bind(limit as i64)
             .fetch_all(&self.pool)
@@ -1559,7 +1570,7 @@ impl ServerRegistry for PostgresStorage {
             "#,
             table = self.servers_table_name()
         );
-        sqlx::query(&query)
+        sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(&info.server_id)
             .bind(&info.server_name)
             .bind(info.started_at)
@@ -1584,7 +1595,7 @@ impl ServerRegistry for PostgresStorage {
             "UPDATE {} SET last_heartbeat = $2 WHERE server_id = $1",
             self.servers_table_name()
         );
-        let result = sqlx::query(&query)
+        let result = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(server_id)
             .bind(now)
             .execute(&self.pool)
@@ -1601,7 +1612,7 @@ impl ServerRegistry for PostgresStorage {
             "DELETE FROM {} WHERE server_id = $1",
             self.servers_table_name()
         );
-        let result = sqlx::query(&query)
+        let result = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(server_id)
             .execute(&self.pool)
             .await
@@ -1624,7 +1635,7 @@ impl ServerRegistry for PostgresStorage {
             "#,
             self.servers_table_name()
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(stale_before)
             .fetch_all(&self.pool)
             .await
@@ -1679,7 +1690,7 @@ impl NamedLocks for PostgresStorage {
             "#,
             table = locks_table
         );
-        let row: Option<(String,)> = sqlx::query_as(&query)
+        let row: Option<(String,)> = sqlx::query_as(AssertSqlSafe(query))
             .bind(resource)
             .bind(owner)
             .bind(ttl_secs)
@@ -1698,7 +1709,7 @@ impl NamedLocks for PostgresStorage {
             "DELETE FROM {table} WHERE resource = $1 AND owner = $2",
             table = locks_table
         );
-        let result = sqlx::query(&query)
+        let result = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(resource)
             .bind(owner)
             .execute(&self.pool)
@@ -1722,7 +1733,7 @@ impl NamedLocks for PostgresStorage {
             "DELETE FROM {table} WHERE expires_at < $1",
             table = locks_table
         );
-        let result = sqlx::query(&query)
+        let result = sqlx::query(AssertSqlSafe(query.as_str()))
             .bind(now)
             .execute(&self.pool)
             .await
@@ -1738,6 +1749,13 @@ impl NamedLocks for PostgresStorage {
 mod tests {
     use super::*;
     use sqlx::Error as SqlxError;
+
+    #[test]
+    fn quotes_postgres_identifiers_as_single_names() {
+        assert_eq!(quote_identifier("qml"), r#""qml""#);
+        assert_eq!(quote_identifier("tenant.jobs"), r#""tenant.jobs""#);
+        assert_eq!(quote_identifier("my\"table"), r#""my""table""#);
+    }
 
     #[test]
     fn test_is_schema_error_with_connection_error() {

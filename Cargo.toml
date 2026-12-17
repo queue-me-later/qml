@@ -1,6 +1,6 @@
 [package]
 name = "qml-rs"
-version = "2.0.0"
+version = "3.0.0"
 edition = "2024"
 authors = ["QML Contributors"]
 description = "A Rust implementation of QML background job processing"
@@ -40,10 +40,10 @@ base64 = { version = "0.22", optional = true }
 subtle = { version = "2.6", optional = true }
 
 # PostgreSQL storage support
-sqlx = { version = "0.8", features = [
+sqlx = { version = "0.9.1", default-features = false, features = [
     "postgres",
-    "runtime-tokio-rustls",
-    "migrate",
+    "runtime-tokio",
+    "tls-rustls-ring-webpki",
     "chrono",
     "uuid",
     "json",

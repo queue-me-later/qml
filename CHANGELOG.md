@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [3.0.0]
+
+- Update PostgreSQL storage to SQLx 0.9.1. Consumers that use
+  `PostgresStorage::pool()` with SQLx types must upgrade SQLx to 0.9 as well.
+- Treat configured schema and table names as literal PostgreSQL identifiers.
+- For consumers with an existing SQLx lockfile, resolve `libsqlite3-sys` to a
+  patched version such as 0.39.1 to clear RUSTSEC-2026-0459.
+
 ## [2.0.0] — 2026-05-02
 
 A four-PR principal-engineer review pass: critical correctness fixes

@@ -18,7 +18,6 @@ use super::{
 use crate::core::{Job, JobState};
 use crate::error::{QmlError, Result};
 use crate::storage::Storage;
-use crate::storage::prelude::*;
 
 /// Default middleware stack installed on every `JobProcessor` — just the
 /// built-in tracing span wrapper. Callers can replace this via
@@ -269,9 +268,7 @@ impl JobProcessor {
                 warn!("Job {} failed and will be retried: {}", job_id, error);
                 self.handle_job_retry(&mut job, error, retry_at).await
             }
-            Ok(WorkerResult::Failure {
-                error, context: _, ..
-            }) => {
+            Ok(WorkerResult::Failure { error, .. }) => {
                 error!("Job {} failed permanently: {}", job_id, error);
                 self.fail_job_permanently(&mut job, error, None).await
             }

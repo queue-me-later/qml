@@ -19,14 +19,16 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-qml-rs = "2.0"
+qml-rs = "3.0"
 
 # With PostgreSQL support:
-# qml-rs = { version = "2.0", features = ["postgres"] }
+# qml-rs = { version = "3.0", features = ["postgres"] }
 
 # All optional features (postgres + redis + dashboard + metrics):
-# qml-rs = { version = "2.0", features = ["postgres", "redis", "dashboard", "metrics"] }
+# qml-rs = { version = "3.0", features = ["postgres", "redis", "dashboard", "metrics"] }
 ```
+
+> PostgreSQL callers that use the pool returned by `PostgresStorage::pool()` need SQLx 0.9.
 
 > **Upgrading from 1.x?** See [`CHANGELOG.md`](CHANGELOG.md) — 2.0
 > includes critical correctness fixes that warranted a major bump,

@@ -170,7 +170,7 @@ impl JobScheduler {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage::{MemoryStorage, MonitoringApi};
+    use crate::storage::{JobStore, MemoryStorage, MonitoringApi};
 
     #[tokio::test]
     async fn test_schedule_job() {
